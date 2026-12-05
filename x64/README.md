@@ -20,9 +20,12 @@ pins="$repo/x64/pins.json"
 pin() { jq -er ".$1" "$pins"; }
 work="$repo/build/x64"
 mkdir -p "$work/replay"
-git clone https://github.com/CakeML/candle.git "$work/candle"
-git -C "$work/candle" checkout --detach "$(pin candle)"
-"$repo/build-candle.sh" "$work/candle" "$pins"
+(
+  set -e
+  git clone https://github.com/CakeML/candle.git "$work/candle"
+  git -C "$work/candle" checkout --detach "$(pin candle)"
+  "$repo/build-candle.sh" "$work/candle" "$pins"
+)
 ```
 
 On ARM64, set `QEMU` to the absolute path
@@ -32,25 +35,22 @@ with the compiler, generates `insulate.ml`, and appends the change to the
 Candle root directory to `candle_boot.ml`. Keep all of these in
 `candle/build` when reusing an existing binary.
 
-Put `selected.pft.zst` in `$work/replay`. The compressed file is 5,527,001,130
-bytes. You can also [generate the certificate from source](#regenerate-the-certificate).
-With the archive present, copy the two small check files, verify the archive
-and unpack it with `zstd`.
+Public hosting for `selected.pft.zst` is pending. The compressed file is
+5,527,001,130 bytes. If you have the archive, put it in `$work/replay` and
+run the block below with `zstd` installed. You can also
+[generate the certificate from source](#regenerate-the-certificate).
 
 ```bash
-cp "$repo"/x64/expected-*.pft "$work/replay/"
 (
-  set -e
+  set -euo pipefail
   cd "$work/replay"
-  grep '  selected.pft.zst$' "$repo/x64/SHA256SUMS" | sha256sum -c -
+  cp "$repo"/x64/expected-*.pft .
+  grep '  selected[.]pft[.]zst$' "$repo/x64/SHA256SUMS" | sha256sum -c -
   zstd -d selected.pft.zst -o selected.pft
-  sha256sum --ignore-missing -c "$repo/x64/SHA256SUMS"
+  sha256sum -c "$repo/x64/SHA256SUMS"
+  CML_HEAP_SIZE=100000 CML_STACK_SIZE=1024 \
+    "$repo/x64/replay.sh" "$work/candle" "$work/replay"
 )
-```
-
-```bash
-CML_HEAP_SIZE=100000 CML_STACK_SIZE=1024 \
-  "$repo/x64/replay.sh" "$work/candle" "$work/replay"
 ```
 
 The two runtime settings are in MiB. Use a host or VM with at least the memory
@@ -101,7 +101,6 @@ The capped merge took 4 h 58 min and peaked at 118,602,280 KiB RSS.
 ### Build the tracing toolchain
 
 ```bash
-"$repo/build-poly.sh" "$work/polyml" "$pins"
 export PATH="$work/polyml/bin:$PATH"
 export LD_LIBRARY_PATH="$work/polyml/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 export HOLBUILD_POLY="$work/polyml/bin/poly"
@@ -109,12 +108,16 @@ export HOLBUILD_POLYC="$work/polyml/bin/polyc"
 export HOLBUILD_CACHE="$work/holbuild-cache"
 export HOL_TRACE_MODE=export
 
-git clone --filter=blob:none https://github.com/HOL-Theorem-Prover/holbuild.git "$work/holbuild"
-git -C "$work/holbuild" checkout --detach "$(pin holbuild)"
-git -C "$work/holbuild" apply "$repo/x64/holbuild-gc.patch"
-make -C "$work/holbuild" POLY="$HOLBUILD_POLY" POLYC="$HOLBUILD_POLYC" \
-  PREFIX="$work/holbuild-install" install
 builder="$work/holbuild-install/bin/holbuild"
+(
+  set -euo pipefail
+  "$repo/build-poly.sh" "$work/polyml" "$pins"
+  git clone --filter=blob:none https://github.com/HOL-Theorem-Prover/holbuild.git "$work/holbuild"
+  git -C "$work/holbuild" checkout --detach "$(pin holbuild)"
+  git -C "$work/holbuild" apply "$repo/x64/holbuild-gc.patch"
+  make -C "$work/holbuild" POLY="$HOLBUILD_POLY" POLYC="$HOLBUILD_POLYC" \
+    PREFIX="$work/holbuild-install" install
+)
 ```
 
 The Poly/ML pin is based on `rc-5.9.3` and includes the
@@ -127,20 +130,22 @@ patch enables sharing and passes 16 GC threads to HOL children at the
 
 ```bash
 cake="$work/cakeml"
-git clone --filter=blob:none https://github.com/CakeML/cakeml.git "$cake"
-git -C "$cake" checkout --detach "$(pin cakeml)"
-mapfile -t compat < <(pin 'cakeml_compat[]')
-git -C "$cake" cherry-pick --no-commit "${compat[@]}"
-git -C "$cake" apply "$repo/x64/cakeml-holbuild.patch"
 (
-  set -e
+  set -euo pipefail
+  git clone --filter=blob:none https://github.com/CakeML/cakeml.git "$cake"
+  git -C "$cake" checkout --detach "$(pin cakeml)"
+  revisions=$(pin 'cakeml_compat[]')
+  mapfile -t compat <<< "$revisions"
+  git -C "$cake" cherry-pick --no-commit "${compat[@]}"
+  git -C "$cake" apply "$repo/x64/cakeml-holbuild.patch"
+
   cd "$cake"
   "$builder" -j8 buildhol --trknl > "$work/buildhol.log" 2>&1
+  hol=$(tail -n 1 "$work/buildhol.log")
+  test "$(git -C "$hol" rev-parse HEAD)" = "$(pin hol)"
   /usr/bin/time -v "$builder" -j1 --max-heap 64000 build --trknl x64BootstrapProofTheory \
     > "$work/capture.log" 2>&1
 )
-hol=$(tail -n 1 "$work/buildhol.log")
-test "$(git -C "$hol" rev-parse HEAD)" = "$(pin hol)"
 ```
 
 The three compatibility commits adjust CakeML to HOL's trace-flag API and
@@ -151,12 +156,7 @@ files for each theory.
 
 ### Convert and merge the single root
 
-```bash
-"$hol/bin/Holmake" --poly_not_hol -j2 -C "$hol/src/postkernel/prooftrace" PFTCLI.uo
-"$repo/x64/convert.sh" "$hol" "$cake" "$work/regenerated"
-```
-
-The script follows parents from the theorem's theory to get dependency order.
+The conversion script follows parents from the theorem's theory to get dependency order.
 It reads the exact target and canonical axiom terms from `.dat` into the two
 `expected-*.pft` files. It also emits the logical preamble, 588 theory traces in
 the recorded run, and the compute preamble after the `cv` theory. The resulting
@@ -169,14 +169,19 @@ Set `PFT_HOL` to an executable wrapper outside the HOL checkout so that
 `pft.sh` passes the runtime flags before `hol run`.
 
 ```bash
-export PFT_MERGE_HOL="$hol/bin/hol"
-cat > "$work/hol-for-merge" <<'SH'
+(
+  set -euo pipefail
+  hol=$(tail -n 1 "$work/buildhol.log")
+  test "$(git -C "$hol" rev-parse HEAD)" = "$(pin hol)"
+  "$hol/bin/Holmake" --poly_not_hol -j2 -C "$hol/src/postkernel/prooftrace" PFTCLI.uo
+  "$repo/x64/convert.sh" "$hol" "$cake" "$work/regenerated"
+
+  export PFT_MERGE_HOL="$hol/bin/hol"
+  cat > "$work/hol-for-merge" <<'SH'
 #!/bin/sh
 exec "$PFT_MERGE_HOL" --maxheap 106000 --enablegcsharing --gcthreads=16 "$@"
 SH
-chmod +x "$work/hol-for-merge"
-(
-  set -e
+  chmod +x "$work/hol-for-merge"
   cd "$work/regenerated"
   PFT_HOL="$work/hol-for-merge" /usr/bin/time -v "$hol/src/postkernel/prooftrace/pft.sh" merge \
     --ruleset candle --order candle.order --target 'x64BootstrapProof$candle_top_level_soundness' \
