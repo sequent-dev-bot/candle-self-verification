@@ -6,12 +6,13 @@
 # path of qemu-x86_64-static).
 set -euo pipefail
 
-if [ "$#" -ne 1 ]; then
-  echo "usage: $0 /path/to/Candle" >&2
+if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
+  echo "usage: $0 /path/to/Candle [pins.json]" >&2
   exit 2
 fi
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-pin() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$root/pins.json" "$1"; }
+pins=$(realpath "${2:-$root/pins.json}")
+pin() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$pins" "$1"; }
 cd "$1"
 mkdir -p candle/build
 cd candle/build

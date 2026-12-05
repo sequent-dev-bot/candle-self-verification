@@ -1,0 +1,16 @@
+{
+  "hol": "56cf9a7ab17e69b57cae40c2cbc81d3e0c07b3f5",
+  "candle": "a9aeaa1dffd50f7cfeed811db6ee61f98e2234da",
+  "polyml_repo": "sequent-dev-bot/polyml",
+  "polyml": "3bc6ce2bc6dfc1b0c2f9dd1fdff549e47a1570e4",
+  "polyml_archive_sha256": "9208066a3e7c786628de7e4ca53631fe2a0fba9d558a7a58cab68bcdc233337d",
+  "cakeml": "93fa4c5d4dbfdabc5976ae09fc3ae213fff86167",
+  "cakeml_compat": [
+    "b3cce1be50527a4311385963d67e5922df951d86",
+    "8bc24e8fe02319f3502a098244ff3a4fb6bf20ff",
+    "e34d16e5d1c996fe77ea3b08a0a03c634d14a80f"
+  ],
+  "holbuild": "f421e98d898bbe690f75c56d994d8a9b64af677c",
+  "cakeml_bootstrap_job": 3682,
+  "cakeml_bootstrap_archive_sha256": "3b3c0d82f607261336e47f12b1719eedb6c312fba9d0975e9e7f508e2f8e95a1"
+}

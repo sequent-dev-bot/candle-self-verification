@@ -1,0 +1,19 @@
+diff --git a/sml/toolchain.sml b/sml/toolchain.sml
+index 6ab7a97..8b71b07 100644
+--- a/sml/toolchain.sml
++++ b/sml/toolchain.sml
+@@ -24,7 +24,12 @@ fun poly_runtime_args ({maxheap, ...} : t) =
+       NONE => []
+     | SOME n => ["--maxheap", Int.toString n]
+
+-fun hol_subcommand_argv tc subcommand =
+-  hol tc :: "--gcthreads=1" :: poly_runtime_args tc @ [subcommand]
++fun hol_subcommand_argv (tc : t) subcommand =
++  let
++    val gc_threads = if #maxheap tc = SOME 64000 then "16" else "1"
++  in
++    [hol tc, "--enablegcsharing", "--gcthreads=" ^ gc_threads] @
++    poly_runtime_args tc @ [subcommand]
++  end
+
+ fun theory_run_argv tc = hol_subcommand_argv tc "run"

@@ -3,11 +3,13 @@
 Coordination repository for replaying the proof of correctness of Candle's
 machine-code implementation in Candle; [`plan.md`](plan.md) has the roadmap.
 
-What runs here today answers a smaller question: can HOL export proofs, and
-can both HOL and Candle recover the expected theorems after the proof traces
-are converted and merged? `current.py` produces small fixture theories with a
-tracing HOL, converts their traces to PFT for each reader, and replays them in
-four fresh processes: separate files and one merged file, in HOL and in Candle.
+[Replay or regenerate the x64 soundness certificate](x64/README.md). The full
+Candle replay reached the runtime heap limit before checking the target.
+
+For a small end-to-end walkthrough, `current.py` produces fixture theories
+with a tracing HOL, converts their traces to PFT for each reader, and replays
+them in four fresh processes: separate files and one merged file, in HOL and
+in Candle.
 Each process checks the exact hypotheses and conclusion of the same 11
 theorems against sequents built independently of replay.
 [`hol-regressions/`](hol-regressions/README.md) is an optional extra check

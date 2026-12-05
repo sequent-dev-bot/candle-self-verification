@@ -1,0 +1,103 @@
+--- a/candle/pft/replay.ml
++++ b/candle/pft/replay.ml
+@@ -1,12 +1,17 @@
+ needs "candle/pft/pft.ml";;
+
+ let here = "candle/pft/";;
+-let extract_footer_path = here ^ "extract_footer";;
++let extract_footer_path = "candle/pft/extract_footer";;
+
+ let saved_ths = ref ([]: (string * thm) list);;
+ (* COMPUTE_INIT remains in effect across files until the next initialization. *)
+ let compute_eqs = ref (None: thm list option);;
+-let save_th name th = saved_ths := (name, th)::(!saved_ths);;
++let save_th name th =
++  if List.exists (fun (saved_name, _) -> name = saved_name) !saved_ths then
++    failwith ("duplicate SAVE " ^ name)
++  else saved_ths := (name, th)::(!saved_ths);;
++let axiom_names = ["SELECT_AX"; "ETA_AX"; "INFINITY_AX"];;
++let axiom_key name = "proof-axiom:" ^ name;;
+ let load_th name = assoc name (!saved_ths);;
+ let print_saved () =
+   do_list (fun (s, th) ->
+@@ -86,7 +91,7 @@
+
+ (* --- Replay files --- *)
+
+-let replay trace_name =
++let replay trace_name check_names =
+
+ let trace_path = here ^ trace_name in
+
+@@ -103,6 +108,10 @@
+ let tys = Array.make n_ty aty in
+ let tms = Array.make n_tm xvar in
+ let ths = Array.make n_th xrefl in
++
++let checking = not (check_names = []) in
++let loaded_names = Array.make (if checking then n_th else 0) "" in
++let remaining = ref check_names in
+
+ let cmd_cnt = ref 1 in
+ let incr_cnt () = cmd_cnt := !cmd_cnt + 1 in
+@@ -233,6 +242,7 @@
+   let th_id = decode_uleb128 command_stream in
+   let name = decode_string command_stream in
+   let th = load_th name in
++  if checking then Array.set loaded_names th_id name else ();
+   Array.set ths th_id th in
+
+ let pft_sym () =
+@@ -301,7 +311,9 @@
+   let tm_id = decode_uleb128 command_stream in
+   let name = decode_string command_stream in
+   let tm = Array.get tms tm_id in
++  if not (List.mem name axiom_names) then failwith ("unexpected AXIOM " ^ name);
+   let result = Kernel.new_axiom tm in
++  save_th (axiom_key name) result;
+   Array.set ths id result in
+
+ let pft_beta () =
+@@ -379,13 +391,20 @@
+   let concl_id = decode_uleb128 command_stream in
+   let expected_concl = Array.get tms concl_id in
+   if not (aconv expected_concl actual_concl) then failwith "mismatched conclusion!";
+-  () in
++  if checking then (
++    let name = Array.get loaded_names id in
++    if not (List.mem name !remaining) then failwith ("unexpected EXPECT " ^ name);
++    remaining := List.filter (fun expected -> expected <> name) !remaining;
++    print_endline ("CHECKED " ^ name)) else () in
+
+ let rec command_loop () =
+   match next_command command_stream with
+   | None -> ()
+   | Some cmd_char ->
+      let cmd = Char.code cmd_char in
++     if checking &&
++        not ((0x01 <= cmd && cmd <= 0x06) || cmd = 0x51 || cmd = 0xEF || cmd = 0xFF)
++     then failwith "unexpected instruction in EXPECT file";
+      if cmd = 0x01 then pft_tyvar ()
+      else if cmd = 0x02 then pft_tyop ()
+      else if cmd = 0x03 then pft_var ()
+@@ -439,8 +458,15 @@
+ let _ = incr_cnt () in
+
+ (try command_loop () with e -> (cleanup (); raise e));
+-cleanup (); print "Success!\n";;
+-
+-let replay_all paths = List.iter replay paths;;
+-
+-let _ = replay_all ["merged.candle.pft.bin"];;
++cleanup ();
++if not (!remaining = []) then failwith "missing EXPECT checks";
++print "Success!\n";;
++
++let check_certificate target =
++  if not (axioms () = []) then failwith "unexpected initial Candle axioms";
++  replay "selected.pft" [];
++  if List.length (axioms ()) <> 3 then failwith "executed AXIOM count";
++  if List.length !saved_ths <> 4 then failwith "SAVE count";
++  replay "expected-axioms.pft" (List.map axiom_key axiom_names);
++  replay "expected-target.pft" [target];
++  print_endline "X64_CERTIFICATE_VERIFIED";;

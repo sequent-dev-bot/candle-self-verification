@@ -1,0 +1,21 @@
+diff --git a/holbuild.toml b/holbuild.toml
+index 44fb82d..91904bd 100644
+--- a/holbuild.toml
++++ b/holbuild.toml
+@@ -21,7 +21,7 @@ exclude = ["candle/overloading",
+
+ [dependencies.hol]
+ git = "https://github.com/HOL-Theorem-Prover/HOL.git"
+-rev = "1c803b0f5467e8cf6a50059620c49b2e4810ab6f"
++rev = "56cf9a7ab17e69b57cae40c2cbc81d3e0c07b3f5"
+
+ [dependencies.holextra]
+ from = "hol"
+@@ -133,7 +133,6 @@ manifest = "holextra.manifest.toml"
+ "compiler/backend/proofs/clos_to_bvlProofScript.sml" = 60.0
+ "compiler/parsing/proofs/pegCompleteScript.sml" = 10.0
+ "compiler/inference/proofs/type_dCanonScript.sml" = 10.0
+-"compiler/backend/proofs/source_evalProofScript.sml" = 60.0
+ "compiler/inference/proofs/infer_eSoundScript.sml" = 10.0
+ "compiler/backend/proofs/stack_allocProofScript.sml" = 60.0
+ "compiler/backend/proofs/flat_to_closProofScript.sml" = 60.0
