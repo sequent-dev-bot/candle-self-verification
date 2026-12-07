@@ -35,29 +35,34 @@ with the compiler, generates `insulate.ml`, and appends the change to the
 Candle root directory to `candle_boot.ml`. Keep all of these in
 `candle/build` when reusing an existing binary.
 
-Public hosting for `selected.pft.zst` is pending. The compressed file is
-5,527,001,130 bytes. If you have the archive, put it in `$work/replay` and
-run the block below with `zstd` installed. You can also
-[generate the certificate from source](#regenerate-the-certificate).
+If you have a local copy of `selected.pft.zst`, set `archive` to its absolute
+path and run the block below with `zstd` installed. Without the archive, follow
+[the steps to generate the certificate from source](#regenerate-the-certificate).
 
 ```bash
+archive=/absolute/path/to/selected.pft.zst
 (
   set -euo pipefail
   cd "$work/replay"
   cp "$repo"/x64/expected-*.pft .
-  grep '  selected[.]pft[.]zst$' "$repo/x64/SHA256SUMS" | sha256sum -c -
+  cp -- "$archive" selected.pft.zst
+  grep '  selected[.]pft[.]zst$' "$repo/x64/SHA256SUMS" | sha256sum --strict -c -
   zstd -d selected.pft.zst -o selected.pft
-  sha256sum -c "$repo/x64/SHA256SUMS"
+  sha256sum --strict -c "$repo/x64/SHA256SUMS"
   CML_HEAP_SIZE=100000 CML_STACK_SIZE=1024 \
     "$repo/x64/replay.sh" "$work/candle" "$work/replay"
 )
 ```
 
 The two runtime settings are in MiB. Use a host or VM with at least the memory
-and disk headroom of the recorded 128 GiB, 400 GiB environment. The unpacked
-certificate alone uses 24,463,385,314 bytes. The helper applies
+and disk headroom of the recorded 128 GiB, 400 GiB environment. The compressed
+archive uses 5,527,001,130 bytes and the unpacked certificate uses
+24,463,385,314 bytes. The helper applies
 [`candle-audit.patch`](candle-audit.patch) to a copy of the pinned reader and
 keeps it, the extracted PFT footers and `replay.log` in the artifact directory.
+Candle could provide reusable checks for named facts and report the axioms
+used during replay. This harness supplies the target theorem, the allowed
+axioms and their expected statements.
 
 Successful replay ends with `X64_CERTIFICATE_VERIFIED` after three file
 completions and four `CHECKED` lines. Candle must produce the exact hypotheses
@@ -124,7 +129,8 @@ The Poly/ML pin is based on `rc-5.9.3` and includes the
 [`exportSmall` changes](https://github.com/polyml/polyml/pull/349) and
 [GC sharing fix](https://github.com/polyml/polyml/pull/291). The holbuild
 patch enables sharing and passes 16 GC threads to HOL children at the
-64,000 MB heap cap used for capture.
+64,000 MB heap cap used for this VM. Configurable GC arguments would let
+other hosts choose their own settings.
 
 ### Capture the traces
 
@@ -142,16 +148,20 @@ cake="$work/cakeml"
   cd "$cake"
   "$builder" -j8 buildhol --trknl > "$work/buildhol.log" 2>&1
   hol=$(tail -n 1 "$work/buildhol.log")
-  test "$(git -C "$hol" rev-parse HEAD)" = "$(pin hol)"
+  actual_hol=$(git -C "$hol" rev-parse HEAD)
+  expected_hol=$(pin hol)
+  test "$actual_hol" = "$expected_hol"
   /usr/bin/time -v "$builder" -j1 --max-heap 64000 build --trknl x64BootstrapProofTheory \
     > "$work/capture.log" 2>&1
 )
 ```
 
 The three compatibility commits adjust CakeML to HOL's trace-flag API and
-remove duplicate CV translations. The manifest patch sets the HOL pin and
-drops a stale theory timeout. The traced build produces `.tr.gz` and
-corresponding `.dat` files in HOL's and CakeML's build trees. Keep both
+remove duplicate CV translations. They already landed in
+[CakeML #1608](https://github.com/CakeML/cakeml/pull/1608). The manifest patch
+records the HOL revision used for capture and removes a timeout entry for
+the deleted `source_evalProofScript.sml`. The traced build produces `.tr.gz`
+and corresponding `.dat` files in HOL's and CakeML's build trees. Keep both
 files for each theory.
 
 ### Convert and merge the single root
@@ -172,7 +182,9 @@ Set `PFT_HOL` to an executable wrapper outside the HOL checkout so that
 (
   set -euo pipefail
   hol=$(tail -n 1 "$work/buildhol.log")
-  test "$(git -C "$hol" rev-parse HEAD)" = "$(pin hol)"
+  actual_hol=$(git -C "$hol" rev-parse HEAD)
+  expected_hol=$(pin hol)
+  test "$actual_hol" = "$expected_hol"
   "$hol/bin/Holmake" --poly_not_hol -j2 -C "$hol/src/postkernel/prooftrace" PFTCLI.uo
   "$repo/x64/convert.sh" "$hol" "$cake" "$work/regenerated"
 
