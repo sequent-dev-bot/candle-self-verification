@@ -64,7 +64,13 @@ def producer_source(hol: Path, expected: str) -> dict[str, object]:
         entries = dict(line.split("=", 1) for line in lines if "=" in line)
         if entries.get("rev") != expected:
             raise ValueError("HOL toolchain manifest revision differs from --producer-rev")
-        if entries.get("kernel_variant") != "trknl":
+        kernel_flags = set(shlex.split(entries.get("build_args", ""))) & {
+            "--trknl", "--stdknl", "--otknl", "--expk",
+        }
+        variant = entries.get("kernel_variant")
+        if variant is None and kernel_flags == {"--trknl"}:
+            variant = "trknl"
+        if variant != "trknl" or kernel_flags - {"--trknl"}:
             raise ValueError("HOL producer requires the tracing kernel (--trknl)")
         return {"commit": entries["rev"], "provenance": "holbuild-manifest",
                 "manifest": entries, "manifest_sha256": sha256(manifest)}

@@ -58,6 +58,23 @@ class ProvenanceChecks(unittest.TestCase):
             with self.assertRaises(ValueError):
                 producer_source(hol, PRODUCER_REV)
 
+    def test_producer_accepts_tracing_build_args_in_v2_manifest(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            hol = Path(directory) / "hol"
+            hol.mkdir()
+            manifest = hol.parent / "manifest"
+            for flags in ("--trknl", "--stdknl", "", "--trknl --stdknl"):
+                manifest.write_text(
+                    f"holbuild-hol-toolchain-v2\nrev={PRODUCER_REV}\n"
+                    f"build_args=--no-helpdocs --seq=tools/sequences/upto-hol {flags}\n"
+                )
+                with self.subTest(flags=flags):
+                    if flags == "--trknl":
+                        self.assertEqual(producer_source(hol, PRODUCER_REV)["commit"], PRODUCER_REV)
+                    else:
+                        with self.assertRaises(ValueError):
+                            producer_source(hol, PRODUCER_REV)
+
     def test_git_requires_matching_revision_and_clean_source(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             repo = Path(directory)
