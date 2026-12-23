@@ -1,9 +1,10 @@
 {
-  "producer_hol": "179b872513cbdb51b8d922b3177e115a997cfb1b",
-  "converter_hol": "179b872513cbdb51b8d922b3177e115a997cfb1b",
-  "candle": "a9aeaa1dffd50f7cfeed811db6ee61f98e2234da",
-  "polyml": "95414c58c36f2cce2c1838bc4ec0716ddfe6c540",
-  "polyml_archive_sha256": "9ed71c08a7c98e199a50551f16a85e69d9288485422cfc6bb76bc6389025d5fa",
-  "cakeml_bootstrap_job": 3682,
-  "cakeml_bootstrap_archive_sha256": "3b3c0d82f607261336e47f12b1719eedb6c312fba9d0975e9e7f508e2f8e95a1"
+  "producer_hol": "b92a6db59ff2b41870fb3481adec0323bdb8803f",
+  "converter_hol": "b92a6db59ff2b41870fb3481adec0323bdb8803f",
+  "candle": "425a8e0f6ad8416758dfc0eb19be337b06bbe5ff",
+  "polyml_repo": "sequent-dev-bot/polyml",
+  "polyml": "3bc6ce2bc6dfc1b0c2f9dd1fdff549e47a1570e4",
+  "polyml_archive_sha256": "9208066a3e7c786628de7e4ca53631fe2a0fba9d558a7a58cab68bcdc233337d",
+  "cakeml_bootstrap_job": 3787,
+  "cakeml_bootstrap_archive_sha256": "f0bc97ff25bfe72608f8595ee89335a89ecbb559f839c0e3c898900bdb57783b"
 }

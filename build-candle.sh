@@ -1,39 +1,42 @@
 #!/usr/bin/env bash
-# Builds Candle's runtime in CANDLE/candle/build from the pinned CakeML
-# bootstrap, as Candle's build-instructions.sh does, after checking the
-# archive. The runtime is x86-64: on ARM64 it is cross-compiled with Zig and
-# `cake` becomes a wrapper that runs it under QEMU (set QEMU to the absolute
-# path of qemu-x86_64-static).
+# Build an x64 Candle runtime. On ARM64, cross-compile with Zig and run it
+# under QEMU. A capture directory supplies the exact assembly and config.
 set -euo pipefail
 
-if [ "$#" -lt 1 ] || [ "$#" -gt 2 ]; then
-  echo "usage: $0 /path/to/Candle [pins.json]" >&2
+if [[ $# -lt 1 || $# -gt 2 ]]; then
+  echo "usage: $0 /path/to/Candle [/path/to/x64-outputs]" >&2
   exit 2
 fi
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-pins=$(realpath "${2:-$root/pins.json}")
-pin() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$pins" "$1"; }
+pin() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$root/pins.json" "$1"; }
+capture=${2:+$(realpath -- "$2")}
 cd "$1"
 mkdir -p candle/build
 cd candle/build
+rm -f -- cake cake.x86 cake.o basis_ffi.o
 
 curl -fL -o cake-x64.tar.gz \
   "https://cakeml.org/regression/artefacts/$(pin cakeml_bootstrap_job)/cake-x64.tar.gz"
-echo "$(pin cakeml_bootstrap_archive_sha256)  cake-x64.tar.gz" | sha256sum -c -
+printf '%s  cake-x64.tar.gz\n' "$(pin cakeml_bootstrap_archive_sha256)" | sha256sum --strict -c -
 tar xzf cake-x64.tar.gz --strip-components=1
-patch cake.S ../cake.S.patch
+if [[ -n "$capture" ]]; then
+  cp -- "$capture/cake.S" "$capture/config_enc_str.txt" .
+fi
 patch basis_ffi.c ../basis_ffi.c.patch
+
+data_buffer=-DDATA_BUFFER_SIZE=655360000
+code_buffer=-DCODE_BUFFER_SIZE=524288000
 case "$(uname -m)" in
   x86_64)
-    make ;;
-  aarch64)
+    CFLAGS="${CFLAGS:-} $data_buffer $code_buffer" make cake ;;
+  aarch64|arm64)
     if [[ "${QEMU:-}" != /* || ! -x "$QEMU" ]]; then
       echo "set QEMU to the absolute path of qemu-x86_64-static" >&2
       exit 2
     fi
     cc=(python-zig cc -target x86_64-linux-musl -static)
-    "${cc[@]}" -O2 -DEVAL -c cake.S -o cake.o
-    "${cc[@]}" -O2 -DEVAL -include sys/time.h -c basis_ffi.c -o basis_ffi.o
+    "${cc[@]}" -O2 -DEVAL "$code_buffer" -c cake.S -o cake.o
+    "${cc[@]}" -O2 -DEVAL "$data_buffer" -include sys/time.h -c basis_ffi.c -o basis_ffi.o
     "${cc[@]}" cake.o basis_ffi.o -o cake.x86 -lm
     printf '#!/usr/bin/env bash\nexec %q "$(dirname "$0")/cake.x86" "$@"\n' "$QEMU" > cake
     chmod +x cake ;;
@@ -43,5 +46,5 @@ case "$(uname -m)" in
 esac
 ./cake --types < /dev/null > types.txt 2>&1
 python3 ../insulate.py types.txt insulate.ml
-cat ../chdir_to_root.ml >> candle_boot.ml
+python3 ../boot/prepend_parser.py ../boot/repl_glue.cml candle_boot.cml
 echo "Candle runtime built in $PWD"

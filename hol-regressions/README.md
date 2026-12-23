@@ -46,5 +46,5 @@ output is in `candle.log` in the fixture directory.
 
 ## Tested revisions
 
-The HOL and Candle revisions in [`pins.json`](../pins.json), on an ARM64 host
-with Candle's x86-64 runtime under QEMU.
+This optional check previously passed with HOL `179b8725` and Candle
+`a9aeaa1d` on an ARM64 host with Candle's x86-64 runtime under QEMU.

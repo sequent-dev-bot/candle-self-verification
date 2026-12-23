@@ -3,8 +3,8 @@
 Coordination repository for replaying the proof of correctness of Candle's
 machine-code implementation in Candle; [`plan.md`](plan.md) has the roadmap.
 
-[Replay or regenerate the x64 soundness certificate](x64/README.md). The full
-Candle replay reached the runtime heap limit before checking the target.
+[Replay or regenerate the x64 soundness certificate](x64/README.md). The 3787-revision capture and
+merge completed. Full exact replay of that certificate is unverified.
 
 For a small end-to-end walkthrough, `current.py` produces fixture theories
 with a tracing HOL, converts their traces to PFT for each reader, and replays
@@ -18,9 +18,9 @@ that replays HOL's proof-trace regression fixtures in Candle.
 The revisions under test are in [`pins.json`](pins.json): the HOL producer and
 converter (separate fields; they may differ when testing a converter port),
 Candle, Poly/ML, and the CakeML bootstrap Candle is built from.
-HOL's [`pft-cli.md`](https://github.com/HOL-Theorem-Prover/HOL/blob/179b872513cbdb51b8d922b3177e115a997cfb1b/src/postkernel/prooftrace/pft-cli.md)
+HOL's [`pft-cli.md`](https://github.com/HOL-Theorem-Prover/HOL/blob/b92a6db59ff2b41870fb3481adec0323bdb8803f/src/postkernel/prooftrace/pft-cli.md)
 documents the converter and merger commands, and
-[`pft-format.md`](https://github.com/HOL-Theorem-Prover/HOL/blob/179b872513cbdb51b8d922b3177e115a997cfb1b/src/postkernel/prooftrace/pft-format.md)
+[`pft-format.md`](https://github.com/HOL-Theorem-Prover/HOL/blob/b92a6db59ff2b41870fb3481adec0323bdb8803f/src/postkernel/prooftrace/pft-format.md)
 the PFT format.
 
 The first, historical HOL-to-Candle baseline (`baseline.py`, its fixtures and
@@ -57,7 +57,8 @@ unpacked without root by `dpkg-deb -x`.
    )
    ```
 
-3. Build Candle's runtime in a clean Candle checkout at `candle`. On ARM64,
+3. Build Candle's runtime in a clean Candle checkout at `candle`. The
+   small fixture uses the unmodified bootstrap assembly and configuration. On ARM64,
    pass the absolute path of `qemu-x86_64-static` in `QEMU`.
 
    ```sh

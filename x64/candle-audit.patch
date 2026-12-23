@@ -1,46 +1,68 @@
 --- a/candle/pft/replay.ml
 +++ b/candle/pft/replay.ml
-@@ -1,12 +1,17 @@
+@@ -1,20 +1,25 @@
  needs "candle/pft/pft.ml";;
 
  let here = "candle/pft/";;
 -let extract_footer_path = here ^ "extract_footer";;
 +let extract_footer_path = "candle/pft/extract_footer";;
 
- let saved_ths = ref ([]: (string * thm) list);;
+-let saved_ths = ref ([]: (string * thm) list);;
++let saved_ths = (Hashtbl.create 16 : (string, thm) Hashtbl.t);;
  (* COMPUTE_INIT remains in effect across files until the next initialization. *)
  let compute_eqs = ref (None: thm list option);;
 -let save_th name th = saved_ths := (name, th)::(!saved_ths);;
+-let load_th name = assoc name (!saved_ths);;
 +let save_th name th =
-+  if List.exists (fun (saved_name, _) -> name = saved_name) !saved_ths then
++  if Hashtbl.mem saved_ths name then
 +    failwith ("duplicate SAVE " ^ name)
-+  else saved_ths := (name, th)::(!saved_ths);;
++  else Hashtbl.add saved_ths name th;;
 +let axiom_names = ["SELECT_AX"; "ETA_AX"; "INFINITY_AX"];;
 +let axiom_key name = "proof-axiom:" ^ name;;
- let load_th name = assoc name (!saved_ths);;
++let load_th name = Hashtbl.find saved_ths name;;
  let print_saved () =
-   do_list (fun (s, th) ->
-@@ -86,7 +91,7 @@
+-  do_list (fun (s, th) ->
++  Hashtbl.iter (fun s th ->
+       print_endline (s ^ ": ");
+       pp_print_colored_thm Format.std_formatter th;
+       Format.print_flush ();
+       print_newline ()
+-    ) !saved_ths;;
++    ) saved_ths;;
+
+ let decode_uleb128 : Text_io.instream -> int =
+   let zero     = Cake.Word8.fromInt   0 in
+@@ -87,7 +92,7 @@
 
  (* --- Replay files --- *)
 
 -let replay trace_name =
-+let replay trace_name check_names =
++let replay target trace_name check_names =
 
  let trace_path = here ^ trace_name in
 
-@@ -103,6 +108,10 @@
- let tys = Array.make n_ty aty in
+@@ -105,6 +110,10 @@
  let tms = Array.make n_tm xvar in
  let ths = Array.make n_th xrefl in
-+
+
 +let checking = not (check_names = []) in
 +let loaded_names = Array.make (if checking then n_th else 0) "" in
 +let remaining = ref check_names in
-
++
  let cmd_cnt = ref 1 in
  let incr_cnt () = cmd_cnt := !cmd_cnt + 1 in
-@@ -233,6 +242,7 @@
+ let print_cnt () = print (string_of_int (!cmd_cnt) ^ "\n") in
+@@ -227,13 +236,15 @@
+ let pft_save () =
+   let name = decode_string command_stream in
+   let th_id = decode_uleb128 command_stream in
+-  let th = Array.get ths th_id in
+-  save_th name th in
++  if name <> target && name <> "def:" ^ string_of_int th_id then
++    failwith ("unexpected SAVE " ^ name);
++  save_th name (Array.get ths th_id) in
+
+ let pft_load () =
    let th_id = decode_uleb128 command_stream in
    let name = decode_string command_stream in
    let th = load_th name in
@@ -48,7 +70,7 @@
    Array.set ths th_id th in
 
  let pft_sym () =
-@@ -301,7 +311,9 @@
+@@ -302,7 +313,9 @@
    let tm_id = decode_uleb128 command_stream in
    let name = decode_string command_stream in
    let tm = Array.get tms tm_id in
@@ -58,7 +80,7 @@
    Array.set ths id result in
 
  let pft_beta () =
-@@ -379,13 +391,20 @@
+@@ -380,13 +393,20 @@
    let concl_id = decode_uleb128 command_stream in
    let expected_concl = Array.get tms concl_id in
    if not (aconv expected_concl actual_concl) then failwith "mismatched conclusion!";
@@ -80,7 +102,7 @@
       if cmd = 0x01 then pft_tyvar ()
       else if cmd = 0x02 then pft_tyop ()
       else if cmd = 0x03 then pft_var ()
-@@ -439,8 +458,15 @@
+@@ -440,8 +460,14 @@
  let _ = incr_cnt () in
 
  (try command_loop () with e -> (cleanup (); raise e));
@@ -95,9 +117,8 @@
 +
 +let check_certificate target =
 +  if not (axioms () = []) then failwith "unexpected initial Candle axioms";
-+  replay "selected.pft" [];
++  replay target "selected.pft" [];
 +  if List.length (axioms ()) <> 3 then failwith "executed AXIOM count";
-+  if List.length !saved_ths <> 4 then failwith "SAVE count";
-+  replay "expected-axioms.pft" (List.map axiom_key axiom_names);
-+  replay "expected-target.pft" [target];
++  replay target "expected-axioms.pft" (List.map axiom_key axiom_names);
++  replay target "expected-target.pft" [target];
 +  print_endline "X64_CERTIFICATE_VERIFIED";;
