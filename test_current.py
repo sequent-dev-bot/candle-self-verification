@@ -1,5 +1,6 @@
 """Provenance and completion checks for the current trace pipeline."""
 
+import os
 from pathlib import Path
 import subprocess
 import tempfile
@@ -102,6 +103,67 @@ class ProvenanceChecks(unittest.TestCase):
                 git_source(repo, first)
             self.assertEqual(producer_source(repo, git("rev-parse", "HEAD"))["provenance"],
                              "clean-git-checkout")
+
+
+class ScriptArguments(unittest.TestCase):
+    def setUp(self) -> None:
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        self.work = Path(scratch.name)
+        self.repo = Path(__file__).resolve().parent
+        self.bin = self.work / "bin"
+        self.bin.mkdir()
+        self.env = os.environ | {
+            "PATH": str(self.bin) + os.pathsep + os.environ["PATH"],
+            "CDPATH": ".",
+        }
+
+    def stub(self, path: Path) -> None:
+        path.write_text('#!/bin/sh\nprintf "%s\\n" "$@"\nexit 77\n')
+        path.chmod(0o755)
+
+    def run_script(self, *args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(args, cwd=self.work, env=self.env, text=True, capture_output=True)
+
+    def test_explicit_capture_requires_directory(self) -> None:
+        self.stub(self.bin / "curl")
+        (self.work / "candle").mkdir()
+        (self.work / "capture").mkdir()
+        script = str(self.repo / "build-candle.sh")
+        for bad in ("", "missing"):
+            with self.subTest(capture=bad):
+                result = self.run_script(script, "candle", bad)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertFalse((self.work / "candle/candle/build").exists())
+        for args in ((), ("capture",)):
+            with self.subTest(args=args):
+                result = self.run_script(script, "candle", *args)
+                self.assertEqual(result.returncode, 77, result.stderr)
+
+    def test_x64_command_paths_ignore_cdpath(self) -> None:
+        (self.work / "x64").symlink_to(self.repo / "x64", target_is_directory=True)
+        for directory in (
+            "candle", "artifacts", "hol/bin", "hol/src",
+            "cakeml/.holbuild/obj", "cakeml/.holbuild/packages/dep/obj",
+        ):
+            (self.work / directory).mkdir(parents=True)
+        self.stub(self.bin / "patch")
+        self.stub(self.work / "hol/bin/hol")
+        with self.subTest(script="replay"):
+            result = self.run_script("x64/replay.sh", "candle", "artifacts")
+            self.assertEqual(result.returncode, 77, result.stderr)
+            self.assertEqual(result.stdout.splitlines(), [
+                "-s", str(self.work / "candle/candle/pft/replay.ml"),
+                str(self.repo / "x64/candle-audit.patch"), "-o",
+                str(self.work / "artifacts/replay-patched.ml"),
+            ])
+        with self.subTest(script="convert"):
+            result = self.run_script("x64/convert.sh", "hol", "cakeml", "bounded")
+            self.assertEqual(result.returncode, 77, result.stderr)
+            self.assertEqual(result.stdout.splitlines(), [
+                "run", "--bare", str(self.repo / "x64/source-order.sml"),
+            ])
+            self.assertTrue((self.work / "bounded/trace-paths.txt").is_file())
 
 
 if __name__ == "__main__":

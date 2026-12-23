@@ -5,15 +5,15 @@ if [[ $# -lt 3 || $# -gt 4 ]]; then
   echo "usage: $0 HOL CAKEML ARTIFACT_DIR ['Theory\$theorem']" >&2
   exit 2
 fi
-recipe=$(cd -- "$(dirname -- "$0")" && pwd -P)
-hol=$(cd -- "$1" && pwd -P)
-cakeml=$(cd -- "$2" && pwd -P)
+recipe=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+hol=$(CDPATH= cd -- "$1" && pwd -P)
+cakeml=$(CDPATH= cd -- "$2" && pwd -P)
 target=${4:-'x64BootstrapProof$candle_top_level_soundness'}
 pft="$hol/src/postkernel/prooftrace/pft.sh"
 export HOL_PFT_LIB_DIR=$(dirname -- "$pft")
 
 mkdir -p "$3"
-cd -- "$3"
+CDPATH= cd -- "$3"
 {
   find "$hol/src" -type f -name '*Theory.tr.gz' -print
   find "$cakeml/.holbuild/obj" "$cakeml/.holbuild/packages/"*/obj \

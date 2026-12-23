@@ -5,9 +5,9 @@ if [[ $# -lt 2 || $# -gt 3 ]]; then
   echo "usage: $0 CANDLE ARTIFACT_DIR ['Theory\$theorem']" >&2
   exit 2
 fi
-recipe=$(cd -- "$(dirname -- "$0")" && pwd -P)
-candle=$(cd -- "$1" && pwd -P)
-artifacts=$(cd -- "$2" && pwd -P)
+recipe=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+candle=$(CDPATH= cd -- "$1" && pwd -P)
+artifacts=$(CDPATH= cd -- "$2" && pwd -P)
 target=${3:-'x64BootstrapProof$candle_top_level_soundness'}
 # Candle inserts the trace path into the footer extractor's shell command.
 case "$artifacts" in

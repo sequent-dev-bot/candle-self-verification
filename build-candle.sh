@@ -9,10 +9,17 @@ if [[ $# -lt 1 || $# -gt 2 ]]; then
 fi
 root=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 pin() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$root/pins.json" "$1"; }
-capture=${2:+$(realpath -- "$2")}
-cd "$1"
+capture=
+if [[ $# -eq 2 ]]; then
+  if [[ ! -d "$2" ]]; then
+    echo "expected an existing capture directory: $2" >&2
+    exit 2
+  fi
+  capture=$(realpath -- "$2")
+fi
+CDPATH= cd -- "$1"
 mkdir -p candle/build
-cd candle/build
+CDPATH= cd -- candle/build
 rm -f -- cake cake.x86 cake.o basis_ffi.o
 
 curl -fL -o cake-x64.tar.gz \
